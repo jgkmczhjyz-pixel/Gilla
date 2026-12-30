@@ -8,7 +8,7 @@ canvas{display:block}video{position:fixed;width:2px;opacity:0}
 button{font-size:22px;padding:12px 40px;border-radius:30px;border:0}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<div id="menu"><h2>Bò Phòng Vàng v3</h2><p id="msg">Mở nắp trước VR Box.<br>Chống tay rồi quạt để bò, đẩy mạnh để nhảy.<br>Chạm màn hình: về điểm xuất phát.</p><button id="go">Vào chơi</button></div>
+<div id="menu"><h2>Bò Phòng Vàng v4</h2><p id="msg">Mở nắp trước VR Box.<br>Chống tay rồi quạt để bò, đẩy mạnh để nhảy.<br>Chạm màn hình: về điểm xuất phát.</p><button id="go">Vào chơi</button></div>
 <video id="v" playsinline muted></video>
 <script type="module">
 import * as T from 'three';
@@ -48,7 +48,7 @@ function reach(H,goal){
   const S=wp(H.up),a=S.distanceTo(wp(H.fore)),b=wp(H.fore).distanceTo(wp(H.end));
   const d=goal.clone().sub(S),len=T.MathUtils.clamp(d.length(),Math.abs(a-b)+.01,a+b-.01);d.normalize();
   const x=(a*a-b*b+len*len)/(2*len),h=Math.sqrt(Math.max(a*a-x*x,0));
-  const pole=V(H.s,-.3,.5).applyQuaternion(body.quaternion);pole.addScaledVector(d,-pole.dot(d)).normalize();
+  const pole=V(-H.s,-.3,-.5).applyQuaternion(body.quaternion);pole.addScaledVector(d,-pole.dot(d)).normalize();
   aim(H.up,H.fore,S.clone().addScaledVector(d,x).addScaledVector(pole,h));
   aim(H.fore,H.end,S.clone().addScaledVector(d,len));
 }
@@ -64,10 +64,12 @@ function track(now,yawQ){
   const f=.5*Math.max(w,h)/Math.tan(r(33));
   for(const [o,H] of pairs){
     const z=T.MathUtils.clamp(f*.085/o.size,.2,.7);
-    const t=V((o.x-.5)*w/f*z*1.4,-(o.y-.5)*h/f*z*1.6-.15,-z-.05).applyQuaternion(cam.quaternion).applyQuaternion(yawQ.clone().invert());
+    const t=V((o.x-.5)*1.5,-(o.y-.5)*1.5-.3,-T.MathUtils.clamp(z*1.5-.1,.15,.8)).applyQuaternion(cam.quaternion).applyQuaternion(yawQ.clone().invert());
     const fresh=now-H.seen>.4;
+    if(!fresh&&t.distanceTo(H.target)>.7&&!H.jumped){H.jumped=true;continue}
+    H.jumped=false;
     if(fresh){H.anchor=null;H.target.copy(t)}
-    else H.target.lerp(t,T.MathUtils.clamp(.2+t.distanceTo(H.target)*4,.2,.85));
+    else H.target.lerp(t,T.MathUtils.clamp(.15+t.distanceTo(H.target)*2.5,.15,.85));
     H.img={x:o.x,y:o.y};H.seen=now;
   }
 }
@@ -95,24 +97,26 @@ function move(dt,now,yawQ){
   const want=V();let planted=0;
   for(const H of hands){
     H.rel.lerp(H.target,Math.min(dt*18,1));
-    const rel=H.rel.clone().multiplyScalar(1.3).clampLength(0,1.15).applyQuaternion(yawQ);
+    const rel=H.rel.clone().clampLength(0,1.3).applyQuaternion(yawQ);
     const head=player.clone().add(V(0,EYE,0)),pos=head.clone().add(rel),live=now-H.seen<.25;
     if(H.anchor){
       // nhấc tay ra khỏi bề mặt thì buông
       const depth=rel.dot(H.n);H.low=Math.min(H.low,depth);
-      if(!live||depth>H.low+.1)H.anchor=null;
+      if(!live||depth>H.low+.2)H.anchor=null;
     }
     if(!H.anchor&&live){
-      const hit=touch(player.clone().add(V(0,.65,0)),pos,.06);
+      const hit=touch(player.clone().add(V(0,.65,0)),pos,.16);
       if(hit){H.anchor=hit.point.clone().addScaledVector(hit.n,.05);H.n.copy(hit.n);H.low=H.anchor.clone().sub(head).dot(hit.n)}
     }
-    if(H.anchor){want.add(H.anchor.clone().sub(rel).sub(V(0,EYE,0)).sub(player));planted++;H.world=H.anchor}
+    if(H.anchor){want.add((H.prev||rel).clone().sub(rel).multiply(V(1.8,1.2,1.8)));planted++;H.world=H.anchor}
     else{const hit=touch(player.clone().add(V(0,.65,0)),pos,.04);H.world=hit?hit.point.clone().addScaledVector(hit.n,.05):pos}
+    H.prev=rel;
   }
   if(planted){
     want.divideScalar(planted).clampLength(0,.15);
     vel.lerp(want.clone().divideScalar(dt).clampLength(0,4),Math.min(dt*14,1));
     shift(want);
+    vel.y=Math.max(vel.y,-1);
   }else{
     vel.y-=6*dt;
     if(grounded){const k=Math.exp(-6*dt);vel.x*=k;vel.z*=k}
